@@ -4,6 +4,7 @@ Pydantic configuration models for sup CLI.
 Type-safe configuration management with YAML support.
 """
 
+import os
 from datetime import datetime
 from enum import Enum
 from typing import Dict, Optional, Tuple
@@ -142,15 +143,30 @@ class SupGlobalConfig(BaseSettings):
             return cls()
 
     def save_to_file(self) -> None:
-        """Save global configuration to ~/.sup/config.yml."""
+        """Save global configuration to ~/.sup/config.yml.
+
+        The file can hold API tokens and secrets, so it is created with
+        owner-only permissions (0600); any pre-existing file is normalized
+        to the same mode.
+        """
         config_file = get_global_config_file()
         ensure_config_dir(config_file.parent)
 
         # Convert to dict and remove None values for cleaner YAML
         data = self.model_dump(exclude_none=True, exclude_defaults=True)
 
-        with open(config_file, "w") as f:
+        def _owner_only_opener(path: str, flags: int) -> int:
+            return os.open(path, flags, 0o600)
+
+        with open(config_file, "w", opener=_owner_only_opener) as f:
             yaml.safe_dump(data, f, default_flow_style=False, indent=2)
+
+        # The opener only sets the mode on newly created files; normalize an
+        # existing file that may have been written with a looser umask.
+        try:
+            os.chmod(config_file, 0o600)
+        except OSError:
+            pass
 
 
 class SupProjectState(BaseSettings):

@@ -13,6 +13,7 @@ from rich.table import Table
 from typing_extensions import Annotated
 
 from sup.commands.template_params import DisableJinjaOption, LoadEnvOption, TemplateOptions
+from sup.lib import escape_jinja
 from sup.output.console import console
 from sup.output.formatters import display_porcelain_list
 from sup.output.styles import COLORS, EMOJIS, RICH_STYLES
@@ -288,6 +289,13 @@ def pull_datasets(
             help="Pull datasets only, without related database connections",
         ),
     ] = False,
+    disable_jinja_escaping: Annotated[
+        bool,
+        typer.Option(
+            "--disable-jinja-escaping",
+            help="Export raw YAML without escaping {{ }} templates",
+        ),
+    ] = False,
     porcelain: Annotated[
         bool,
         typer.Option("--porcelain", help="Machine-readable output (no decorations)"),
@@ -422,6 +430,12 @@ def pull_datasets(
             # Create directory if needed
             if not target.parent.exists():
                 target.parent.mkdir(parents=True, exist_ok=True)
+
+            # Escape Jinja templates so workspace-sourced content is not
+            # rendered as code on a later push (consistent with chart and
+            # database pull).
+            if not disable_jinja_escaping:
+                file_contents = escape_jinja(file_contents)
 
             # Write file
             with open(target, "w", encoding="utf-8") as output:

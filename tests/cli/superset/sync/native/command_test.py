@@ -2393,3 +2393,58 @@ def test_native_with_db_passwords(mocker: MockerFixture, fs: FakeFilesystem) -> 
     getpass.getpass.assert_called_once_with(
         "Please provide the password for databases/other_db_config_masked_no_password.yaml: ",
     )
+
+
+def test_sync_native_disable_jinja_skips_user_modules(
+    mocker: MockerFixture,
+    fs: FakeFilesystem,
+) -> None:
+    """``--disable-jinja-templating`` must not import/exec ``functions/*.py``."""
+    root = Path("/path/to/root")
+    fs.create_dir(root)
+    fs.create_file(
+        root / "databases/gsheets.yaml",
+        contents=yaml.dump(
+            {
+                "database_name": "GSheets",
+                "sqlalchemy_uri": "gsheets://",
+                "is_managed_externally": False,
+                "uuid": "uuid1",
+            }
+        ),
+    )
+
+    SupersetClient = mocker.patch(
+        "preset_cli.cli.superset.sync.native.command.SupersetClient",
+    )
+    client = SupersetClient()
+    client.get_databases.return_value = []
+    mocker.patch("preset_cli.cli.superset.sync.native.command.import_resources")
+    mocker.patch("preset_cli.cli.superset.main.UsernamePasswordAuth")
+    load_user_modules = mocker.patch(
+        "preset_cli.cli.superset.sync.native.command.load_user_modules",
+    )
+
+    runner = CliRunner()
+
+    result = runner.invoke(
+        superset_cli,
+        [
+            "https://superset.example.org/",
+            "sync",
+            "native",
+            str(root),
+            "--disable-jinja-templating",
+        ],
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 0
+    load_user_modules.assert_not_called()
+
+    result = runner.invoke(
+        superset_cli,
+        ["https://superset.example.org/", "sync", "native", str(root)],
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 0
+    load_user_modules.assert_called_once()

@@ -271,9 +271,8 @@ def native(  # pylint: disable=too-many-locals, too-many-arguments, too-many-bra
     env["instance"] = url
     # Only import user modules when templating is active. ``--disable-jinja-
     # templating`` implies no code execution from ``functions/*.py``.
-    env["functions"] = (  # type: ignore
-        {} if disable_jinja_templating else load_user_modules(root / "functions")
-    )
+    user_modules = {} if disable_jinja_templating else load_user_modules(root / "functions")
+    env["functions"] = user_modules  # type: ignore
     env["raise"] = raise_helper  # type: ignore
     if load_env:
         env["env"] = os.environ  # type: ignore

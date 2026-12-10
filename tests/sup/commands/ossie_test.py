@@ -160,7 +160,7 @@ def test_cli_flags_logging_and_report_are_independent(tmp_path, result):
             ],
         )
         assert normal.exit_code == 0, normal.output
-        assert "Excluded metric" in normal.stderr
+        assert "Excluded metric" in normal.output
         fetch.assert_called_once_with(client.return_value.client, [1], True)
         quiet = runner.invoke(
             app,
@@ -175,7 +175,7 @@ def test_cli_flags_logging_and_report_are_independent(tmp_path, result):
             ],
         )
         assert quiet.exit_code == 0, quiet.output
-        assert "Excluded metric" not in quiet.stderr
+        assert "Excluded metric" not in quiet.output
     assert (tmp_path / "normal" / REPORT).read_bytes() == (tmp_path / "quiet" / REPORT).read_bytes()
 
 

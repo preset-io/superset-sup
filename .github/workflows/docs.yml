@@ -30,7 +30,7 @@ jobs:
       - name: Install sup CLI
         run: |
           pip install --upgrade pip
-          pip install -e .
+          pip install -r requirements.txt -e .
 
       - name: Generate CLI command documentation
         run: python scripts/generate_cli_docs.py

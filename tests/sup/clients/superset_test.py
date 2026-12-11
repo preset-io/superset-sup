@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
 import prison
+import pytest
 from yarl import URL
 
 from sup.clients.superset import SupSupersetClient
@@ -98,6 +99,7 @@ def _ctx_for_from_context(current_workspace_id):
     """
     ctx = MagicMock()
     ctx.get_workspace_id.return_value = current_workspace_id
+    ctx.project_state.current_workspace_id = current_workspace_id
     ctx.get_workspace_hostname.return_value = None
     return ctx
 
@@ -171,3 +173,21 @@ def test_from_context_explicit_active_workspace_id_caches_hostname():
         100,
         hostname="ws100.example.com",
     )
+
+
+@pytest.mark.parametrize("explicit", [None, 102])
+def test_environment_override_does_not_reuse_another_workspaces_hostname(explicit):
+    ctx = _ctx_for_from_context(102)
+    ctx.project_state.current_workspace_id = 101
+    ctx.get_workspace_hostname.return_value = "ws101.example.com"
+    with _patched_from_context([{"id": 102, "hostname": "ws102.example.com"}]):
+        client = SupSupersetClient.from_context(ctx, explicit, persist_context=False)
+    assert client.workspace_url == "https://ws102.example.com/"
+    ctx.set_workspace_context.assert_not_called()
+
+
+def test_read_only_client_does_not_save_resolved_hostname():
+    ctx = _ctx_for_from_context(101)
+    with _patched_from_context([{"id": 101, "hostname": "ws101.example.com"}]):
+        SupSupersetClient.from_context(ctx, persist_context=False)
+    ctx.set_workspace_context.assert_not_called()

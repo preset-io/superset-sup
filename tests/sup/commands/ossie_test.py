@@ -213,3 +213,99 @@ def test_all_uses_paginated_client_and_fetch_failure_leaves_output(tmp_path, res
         client.return_value.client.get_resources.assert_called_once_with("dataset")
         fetch.assert_called_once_with(client.return_value.client, [1, 2], False)
     assert json.loads((target / REPORT).read_text()) == result["report"]
+
+
+def test_overwrite_keeps_directory_permissions(tmp_path, result):
+    import stat
+
+    target = tmp_path / "osi"
+    write_export(target, result, False)
+    target.chmod(0o755)
+    write_export(target, result, True)
+    assert stat.S_IMODE(target.stat().st_mode) == 0o755
+
+
+def test_new_directory_obeys_umask(tmp_path, result):
+    import os
+    import stat
+
+    old = os.umask(0o027)
+    try:
+        write_export(tmp_path / "osi", result, False)
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE((tmp_path / "osi").stat().st_mode) == 0o750
+
+
+def test_bad_id_has_actionable_message_before_auth(tmp_path):
+    with patch("sup.commands.ossie.SupSupersetClient.from_context") as client:
+        response = CliRunner().invoke(
+            app, ["export-osi", "--ids", "abc", "--output", str(tmp_path / "osi")]
+        )
+    assert response.exit_code == 1
+    assert "comma-separated positive dataset IDs" in response.output
+    assert "invalid literal" not in response.output
+    client.assert_not_called()
+
+
+def test_auth_error_has_no_traceback(tmp_path):
+    from preset_cli.auth.preset import JWTTokenError
+
+    with patch(
+        "sup.commands.ossie.SupSupersetClient.from_context",
+        side_effect=JWTTokenError("Unable to fetch JWT"),
+    ):
+        response = CliRunner().invoke(
+            app, ["export-osi", "--ids", "1", "--output", str(tmp_path / "osi")]
+        )
+    assert response.exit_code == 1
+    assert "Check your API token and secret" in response.output
+    assert "Traceback" not in response.output
+
+
+def test_all_empty_and_excluded_selection(tmp_path):
+    with patch("sup.commands.ossie.SupSupersetClient.from_context") as factory:
+        factory.return_value.client.get_resources.return_value = [{"id": 1}]
+        response = CliRunner().invoke(
+            app, ["export-osi", "--all", "--exclude-ids", "1", "--output", str(tmp_path / "osi")]
+        )
+    assert response.exit_code == 1
+    assert "No visible datasets match" in response.output
+    assert factory.call_args.kwargs["persist_context"] is False
+
+
+def test_skipped_dataset_is_accounted_for_and_report_can_be_written(tmp_path):
+    client = Mock(baseurl=URL("https://example.test/"))
+    client.session.get.return_value.status_code = 200
+    client.session.get.return_value.json.return_value = {
+        "result": {
+            "version": VERSION,
+            "schema_revision": SCHEMA_REVISION,
+            "files": {},
+            "diagnostics": [
+                {
+                    "dataset_uuid": UID,
+                    "dataset_id": "1",
+                    "dataset_name": "orders",
+                    "code": "excluded_dataset",
+                    "item": "orders",
+                    "message": "Unsupported Jinja",
+                }
+            ],
+            "datasets": [],
+        }
+    }
+    result = fetch_export(client, [1], True)
+    write_export(tmp_path / "osi", result, False)
+    assert (
+        json.loads((tmp_path / "osi" / REPORT).read_text())["diagnostics"][0]["dataset_id"] == "1"
+    )
+
+
+def test_help_explains_output_and_options():
+    response = CliRunner().invoke(app, ["export-osi", "--help"], color=False)
+    assert response.exit_code == 0
+    assert "Open Semantic Interchange" in response.output
+    assert "Contact Preset support" in response.output
+    assert "Exclude metrics with Jinja" in response.output
+    assert "Replace a previous export" in response.output

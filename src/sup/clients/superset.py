@@ -31,6 +31,7 @@ class SupSupersetClient:
         cls,
         ctx: SupContext,
         workspace_id: Optional[int] = None,
+        persist_context: bool = True,
     ) -> "SupSupersetClient":
         """Create Superset client from sup configuration context.
 
@@ -58,7 +59,7 @@ class SupSupersetClient:
         # Check if we have cached hostname for this specific workspace
         # Only use cache if the workspace_id matches the current workspace
         hostname = None
-        current_workspace_id = ctx.get_workspace_id()
+        current_workspace_id = ctx.project_state.current_workspace_id
         if current_workspace_id == workspace_id:
             hostname = ctx.get_workspace_hostname()
 
@@ -96,7 +97,7 @@ class SupSupersetClient:
             # Cache the hostname for future use, but only when this IS the
             # persistent active workspace. A scoped --workspace-id filter that
             # points elsewhere must not be written back to .sup/state.yml.
-            if workspace_id == current_workspace_id:
+            if persist_context and workspace_id == current_workspace_id:
                 ctx.set_workspace_context(workspace_id, hostname=hostname)
 
         workspace_url = f"https://{hostname}/"

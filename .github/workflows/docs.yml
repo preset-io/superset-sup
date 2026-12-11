@@ -7,12 +7,16 @@ on:
       - 'src/sup/**/*.py'          # Trigger on CLI changes
       - 'docs-site/**'             # Or manual doc updates
       - 'scripts/generate_cli_docs.py'
+      - '.github/workflows/docs.yml'
+      - 'uv.lock'
   pull_request:
     branches: [main]
     paths:
       - 'src/sup/**/*.py'
       - 'docs-site/**'
       - 'scripts/generate_cli_docs.py'
+      - '.github/workflows/docs.yml'
+      - 'uv.lock'
   workflow_dispatch:               # Allow manual trigger
 
 jobs:
@@ -27,13 +31,16 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.11'
+
       - name: Install sup CLI
-        run: |
-          pip install --upgrade pip
-          pip install -e .
+        run: uv sync --locked
 
       - name: Generate CLI command documentation
-        run: python scripts/generate_cli_docs.py
+        run: uv run --locked python scripts/generate_cli_docs.py
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

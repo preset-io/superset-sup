@@ -18,17 +18,26 @@ with pagination. Use `--exclude-ids 12,34` to omit selected IDs. Each supported
 dataset becomes one YAML document named by its UUID. The report contains a
 dataset index with each name, ID, UUID, and file. An empty selection is an error.
 
-`--skip-jinja-metrics` permits the exclusion of metrics containing Jinja. Without
-it, the affected dataset is excluded. Jinja in virtual dataset SQL or calculated
-columns also excludes the dataset. Exclusions include the dataset name and ID.
-Other datasets continue. Templates are never executed. If every dataset is
-excluded, the command writes a report with no YAML files. A successful refresh
-removes stale YAML files, including files for newly excluded datasets.
+Exports are strict by default. If any dataset cannot be exported, the command
+exits nonzero and leaves the entire output directory unchanged. This includes
+unsupported dialects, templated virtual SQL, and templated calculated columns.
+The error lists the affected names and IDs, even at `--log-level error`.
+
+`--skip-jinja-metrics` explicitly permits excluding templated metrics while
+keeping the rest of their dataset. Without it, a Jinja metric fails the run.
+Templates are never executed.
+
+Use `--allow-exclusions` only when you accept partial output. With this flag,
+unsupported datasets are recorded in the report and the command can succeed.
+**On overwrite, their previous YAML files are removed. If every dataset is
+excluded, the directory is replaced with a report and no YAML files.**
+Alternatively, use `--exclude-ids` to deliberately remove specific IDs from the
+selection. CI jobs should keep the strict default unless partial output is intended.
 
 `--log-level` accepts `debug`, `info`, `warning`, or `error`. Logs go to stderr.
-The separate `export-report.json` always records exclusions and compatibility
-notes, regardless of the log level. A successful export returns exit code 0,
-including reported dataset exclusions. Review the report before publishing it. Failed exports return a nonzero code.
+The published `export-report.json` records exclusions and compatibility notes,
+regardless of log level. Failed exports return a nonzero code and do not replace
+the previous report. Successful exports return zero.
 
 Use a dedicated output directory. `--overwrite` replaces an existing exporter-owned
 directory and removes files for datasets no longer selected. The command refuses
@@ -55,7 +64,7 @@ unchanged files and reports. Directory permissions are preserved on refresh;
 new directories follow the process umask.
 
 Supported dialects at this pinned revision are Postgres, Snowflake, Databricks,
-BigQuery, Trino, ClickHouse, Redshift, and DuckDB. MySQL, SQLite, and other
+BigQuery, Trino, ClickHouse (including `clickhousedb`), Redshift, and DuckDB. MySQL, SQLite, and other
 unregistered dialects are excluded and reported. SQL is not translated.
 
 Preset folders, metric currencies, and column visibility flags are kept in

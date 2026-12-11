@@ -202,6 +202,14 @@ def export_osi(
             help="Exclude metrics with Jinja templates and record them in the report.",
         ),
     ] = False,
+    allow_exclusions: Annotated[
+        bool,
+        typer.Option(
+            "--allow-exclusions",
+            help="Allow excluded datasets. Overwrite removes their old YAML files, "
+            "even if none remain.",
+        ),
+    ] = False,
     overwrite: Annotated[
         bool, typer.Option("--overwrite", help="Replace a previous export from the same workspace.")
     ] = False,
@@ -216,6 +224,8 @@ def export_osi(
 
     Writes one Ossie YAML file per dataset and export-report.json with a dataset
     index and exclusions. Contact Preset support to enable this feature.
+    Dataset exclusions fail the run without changing output unless
+    --allow-exclusions is set. --skip-jinja-metrics only permits metric exclusions.
     """
     if (ids is not None) == all_datasets:
         raise typer.BadParameter("Select exactly one of --ids or --all.")
@@ -258,6 +268,20 @@ def export_osi(
                 note["item"],
                 note["message"],
                 note["code"],
+            )
+        excluded = [
+            note for note in result["report"]["diagnostics"] if note["code"] == "excluded_dataset"
+        ]
+        if excluded and not allow_exclusions:
+            labels = ", ".join(
+                f"{note.get('dataset_name', note['dataset_uuid'])} "
+                f"(ID {note.get('dataset_id', 'unknown')})"
+                for note in excluded
+            )
+            raise ValueError(
+                f"Dataset exclusions prevent export: {labels}. Existing output was not changed. "
+                "Fix these datasets, use --exclude-ids, or explicitly accept their removal "
+                "with --allow-exclusions."
             )
         write_export(output, result, overwrite)
         logger.info("Exported %d datasets to %s", len(result["files"]), output)

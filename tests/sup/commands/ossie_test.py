@@ -309,3 +309,41 @@ def test_help_explains_output_and_options():
     assert "Contact Preset support" in response.output
     assert "Exclude metrics with Jinja" in response.output
     assert "Replace a previous export" in response.output
+
+
+@pytest.mark.parametrize("all_skipped", [False, True])
+@pytest.mark.parametrize("allow", [False, True])
+def test_dataset_exclusions_require_opt_in_before_overwrite(tmp_path, result, all_skipped, allow):
+    target = tmp_path / "osi"
+    write_export(target, result, False)
+    before = {p.name: p.read_bytes() for p in target.iterdir()}
+    exported = copy.deepcopy(result)
+    if all_skipped:
+        exported["files"] = {}
+        exported["report"]["files"] = []
+    exported["report"]["diagnostics"] = [
+        {
+            "dataset_uuid": UID,
+            "dataset_id": "12",
+            "dataset_name": "certified_orders",
+            "code": "excluded_dataset",
+            "item": "certified_orders",
+            "message": "Jinja in SQL",
+        }
+    ]
+    args = ["export-osi", "--all", "--overwrite", "--output", str(target), "--log-level", "error"]
+    if allow:
+        args.append("--allow-exclusions")
+    with patch("sup.commands.ossie.SupSupersetClient.from_context") as factory, patch(
+        "sup.commands.ossie.fetch_export", return_value=exported
+    ):
+        factory.return_value.client.get_resources.return_value = [{"id": 12}]
+        response = CliRunner().invoke(app, args)
+    if allow:
+        assert response.exit_code == 0, response.output
+        assert (target / NAME).exists() is not all_skipped
+    else:
+        assert response.exit_code == 1
+        assert "certified_orders (ID 12)" in response.output
+        assert "--allow-exclusions" in response.output
+        assert before == {p.name: p.read_bytes() for p in target.iterdir()}

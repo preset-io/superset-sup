@@ -330,3 +330,66 @@ def test_sync_native_with_db_password(MockContext, MockPresetClient, MockAuth, m
             ["assets", "--db-password", "uuid1=pass1", "--force", "--porcelain"],
         )
         assert result.exit_code == 0
+
+
+_SUPERSET_CLIENT = "preset_cli.cli.superset.sync.native.command.SupersetClient"
+
+
+def _import_zip_resource_name(superset_client_cls):
+    """Return the resource name the real native() passed to client.import_zip()."""
+    client = superset_client_cls.return_value
+    client.import_zip.assert_called_once()
+    return client.import_zip.call_args.args[0]
+
+
+@patch(_SUPERSET_CLIENT)
+@patch(_PAUTH)
+@patch(_PCLI)
+@patch(_CTX)
+def test_sync_native_without_asset_type_imports_full_bundle(
+    MockContext, MockPresetClient, MockAuth, MockSupersetClient
+):
+    """Without --asset-type the whole bundle is imported via the assets endpoint.
+
+    Unlike the tests above, this drives the real ``native()`` command and only
+    mocks the network client below it.
+    """
+    MockContext.return_value = _mock_ctx(target_workspace_id=10)
+    MockPresetClient.from_context.return_value = _mock_preset_client(
+        workspaces=[{"id": 10, "hostname": "ws.preset.io"}]
+    )
+    MockAuth.from_sup_config.return_value = MagicMock()
+    MockSupersetClient.return_value.get_databases.return_value = []
+
+    with runner.isolated_filesystem():
+        os.mkdir("assets")
+        result = runner.invoke(test_app, ["assets", "--force"])
+
+    assert result.exit_code == 0, result.output
+    assert _import_zip_resource_name(MockSupersetClient) == "assets"
+
+
+@patch(_SUPERSET_CLIENT)
+@patch(_PAUTH)
+@patch(_PCLI)
+@patch(_CTX)
+def test_sync_native_with_asset_type_imports_that_type(
+    MockContext, MockPresetClient, MockAuth, MockSupersetClient
+):
+    """An explicit --asset-type is still honored by the real native() command."""
+    MockContext.return_value = _mock_ctx(target_workspace_id=10)
+    MockPresetClient.from_context.return_value = _mock_preset_client(
+        workspaces=[{"id": 10, "hostname": "ws.preset.io"}]
+    )
+    MockAuth.from_sup_config.return_value = MagicMock()
+    MockSupersetClient.return_value.get_databases.return_value = []
+
+    with runner.isolated_filesystem():
+        os.mkdir("assets")
+        result = runner.invoke(
+            test_app,
+            ["assets", "--asset-type", "chart", "--force"],
+        )
+
+    assert result.exit_code == 0, result.output
+    assert _import_zip_resource_name(MockSupersetClient) == "chart"

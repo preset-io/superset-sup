@@ -39,4 +39,4 @@ jobs:
         run: uv run pytest --cov-fail-under=100 --cov=src/preset_cli -vv tests/ --ignore=tests/sup
 
       - name: Test sup commands (100% coverage required)
-        run: uv run pytest --cov --cov-config=.coveragerc-sup --cov-report=term-missing -vv tests/sup/commands/
+        run: uv run pytest --cov --cov-config=.coveragerc-sup --cov-report=term-missing -vv tests/sup/

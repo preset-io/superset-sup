@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
 import prison
+import pytest
 from yarl import URL
 
 from sup.clients.superset import SupSupersetClient
@@ -98,6 +99,7 @@ def _ctx_for_from_context(current_workspace_id):
     """
     ctx = MagicMock()
     ctx.get_workspace_id.return_value = current_workspace_id
+    ctx.project_state.current_workspace_id = current_workspace_id
     ctx.get_workspace_hostname.return_value = None
     return ctx
 
@@ -122,7 +124,7 @@ def _patched_from_context(workspaces):
         "sup.clients.superset.SupersetClient",
         return_value=MagicMock(),
     ):
-        yield
+        yield preset_client
 
 
 def test_from_context_scoped_workspace_id_does_not_persist():
@@ -171,3 +173,41 @@ def test_from_context_explicit_active_workspace_id_caches_hostname():
         100,
         hostname="ws100.example.com",
     )
+
+
+@pytest.mark.parametrize("explicit", [None, 102])
+def test_environment_override_does_not_reuse_another_workspaces_hostname(explicit):
+    ctx = _ctx_for_from_context(102)
+    ctx.project_state.current_workspace_id = 101
+    ctx.get_workspace_hostname.return_value = "ws101.example.com"
+    with _patched_from_context([{"id": 102, "hostname": "ws102.example.com"}]):
+        client = SupSupersetClient.from_context(ctx, explicit, persist_context=False)
+    assert client.workspace_url == "https://ws102.example.com/"
+    ctx.set_workspace_context.assert_not_called()
+
+
+def test_read_only_client_does_not_save_resolved_hostname():
+    ctx = _ctx_for_from_context(101)
+    with _patched_from_context([{"id": 101, "hostname": "ws101.example.com"}]):
+        SupSupersetClient.from_context(ctx, persist_context=False)
+    ctx.set_workspace_context.assert_not_called()
+
+
+@pytest.mark.parametrize("source", ["global", "environment"])
+def test_workspace_without_matching_project_cache_resolves_without_persisting(source, monkeypatch):
+    from sup.config.settings import SupContext, SupGlobalConfig, SupProjectState
+
+    monkeypatch.delenv("SUP_WORKSPACE_ID", raising=False)
+    if source == "environment":
+        monkeypatch.setenv("SUP_WORKSPACE_ID", "200")
+    ctx = object.__new__(SupContext)
+    ctx.global_config = SupGlobalConfig(current_workspace_id=200 if source == "global" else None)
+    ctx.project_state = SupProjectState(current_workspace_hostname="unbound-stale.example.com")
+    with _patched_from_context(
+        [{"id": 200, "hostname": "ws200.example.com"}]
+    ) as preset, patch.object(ctx, "set_workspace_context") as save:
+        first = SupSupersetClient.from_context(ctx)
+        second = SupSupersetClient.from_context(ctx)
+    assert first.workspace_url == second.workspace_url == "https://ws200.example.com/"
+    assert preset.get_all_workspaces.call_count == 2
+    save.assert_not_called()

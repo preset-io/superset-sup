@@ -54,6 +54,7 @@ export default defineConfig({
             { label: 'Cross-Workspace Sync', link: '/guides/cross-workspace' },
             { label: 'dbt Integration', link: '/guides/dbt-integration' },
             { label: 'Multi-Asset Workflows', link: '/guides/multi-asset' },
+            { label: 'Ossie Dataset Export', link: '/guides/ossie-export' },
           ],
         },
       ],

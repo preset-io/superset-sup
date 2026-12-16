@@ -152,6 +152,21 @@ def test_http_errors_fail_export(status):
         fetch_export(client, [1], False)
 
 
+@pytest.mark.parametrize("message", ["", "Not found", "Dataset unavailable"])
+def test_missing_endpoint_explains_shell_requirement(message):
+    client = Mock(baseurl=URL("https://example.test/"))
+    client.session.get.return_value = Mock(
+        status_code=404, json=lambda: {"message": message}
+    )
+    with pytest.raises(ValueError) as error:
+        fetch_export(client, [1], False)
+    assert "requires Preset superset-shell" in str(error.value)
+    assert "standard Apache Superset does not provide it" in str(error.value)
+    assert "dataset may be inaccessible" in str(error.value)
+    if message:
+        assert message in str(error.value)
+
+
 def test_cli_flags_logging_and_report_are_independent(tmp_path, result):
     runner = CliRunner()
     with patch("sup.commands.ossie.SupContext"), patch(

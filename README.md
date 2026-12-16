@@ -97,6 +97,36 @@ sup sync run ./my_sync                                    # Execute sync
 - `sup query list --mine` - Discover saved queries
 - `sup user list` - User management
 
+### Export dataset semantics to OSI (Preset Shell only)
+
+SUP supports standard Apache Superset instances. The optional
+`sup dataset export-osi` command requires a Preset `superset-shell` deployment
+with the OSI export endpoint enabled and access to the selected datasets.
+Installing SUP alone does not add this endpoint to a Superset server.
+
+```bash
+# Export selected datasets from the configured workspace
+sup dataset export-osi --ids 12,34 --output ./osi
+
+# Export all datasets visible to the current user
+sup dataset export-osi --all --output ./osi
+```
+
+The command writes one Ossie YAML file per dataset and `export-report.json`.
+It checks the server's schema revision before publishing the export. Dataset
+exclusions fail the export unless `--allow-exclusions` is set.
+`--skip-jinja-metrics` permits metric exclusions only. Use `--overwrite` to
+replace an earlier export from the same workspace. Review exclusions first:
+overwriting removes old YAML files for excluded datasets.
+
+On standard Superset, OSI export is unavailable. The command exits with an
+error if the endpoint is missing; it does not convert datasets locally or fall
+back to a native export. Failed requests leave existing export files unchanged.
+Other SUP commands remain available, subject to the server's APIs and user
+permissions. A 404 can also indicate a disabled feature or inaccessible dataset;
+401/403 responses indicate authentication or access failures. Preset users can
+contact Preset support to enable the feature.
+
 ### Synchronize Assets Across Workspaces
 - `sup sync create` - Create sync configuration with templating
 - `sup sync run --dry-run` - Preview sync operations

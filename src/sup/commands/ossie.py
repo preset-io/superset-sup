@@ -196,8 +196,14 @@ def fetch_export(
                 message = str(response.json().get("message", ""))
             except (ValueError, AttributeError):
                 pass
-            if response.status_code == 404 and not message:
-                message = "Export is unavailable. Contact Preset support or check dataset access."
+            if response.status_code == 404:
+                requirement = (
+                    "OSI export requires Preset superset-shell with the export endpoint enabled; "
+                    "standard Apache Superset does not provide it. "
+                    "The feature may be disabled or a dataset may be inaccessible. "
+                    "Preset users can contact Preset support or check dataset access."
+                )
+                message = f"{requirement} {message}".strip()
             raise ValueError(f"Ossie export failed (HTTP {response.status_code}). {message}")
         result = _batch_result(response.json(), batch)
         if set(files).intersection(result["files"]):
@@ -390,7 +396,9 @@ def export_osi(
     """Export semantics to the Open Semantic Interchange (OSI) format.
 
     Writes one Ossie YAML file per dataset and export-report.json with a dataset
-    index and exclusions. Contact Preset support to enable this feature.
+    index and exclusions. Requires Preset superset-shell with OSI export enabled;
+    standard Apache Superset does not provide this endpoint. No local conversion
+    fallback is available. Contact Preset support to enable this feature.
     Dataset exclusions fail the run without changing output unless
     --allow-exclusions is set. --skip-jinja-metrics only permits metric exclusions.
     """

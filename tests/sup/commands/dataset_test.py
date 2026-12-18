@@ -905,3 +905,23 @@ class TestPullDatasets:
         result = runner.invoke(app, ["pull", "--porcelain"])
         assert result.exit_code == 0
         assert (datasets_dir / "sales.yaml").read_text() == "old"
+
+    @patch(PATCH_SPINNER)
+    @patch(PATCH_CLIENT)
+    @patch(PATCH_CTX)
+    def test_pull_escapes_jinja_by_default(
+        self, mock_ctx_cls, mock_client_cls, mock_spinner, tmp_path
+    ):
+        payload = 'table_name: "{{ 7*7 }}"\n'
+        self._setup_pull_mocks(
+            mock_ctx_cls,
+            mock_client_cls,
+            mock_spinner,
+            tmp_path,
+            zip_files={"root/datasets/evil.yaml": payload},
+        )
+        result = runner.invoke(app, ["pull"])
+        assert result.exit_code == 0
+        written = (tmp_path / "assets" / "datasets" / "evil.yaml").read_text()
+        assert "{{" not in written
+        assert "__JINJA2_OPEN__" in written

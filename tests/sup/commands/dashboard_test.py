@@ -805,3 +805,42 @@ class TestPullDashboards:
         result = runner.invoke(app, ["pull", "--porcelain"])
         assert result.exit_code == 0
         assert (dashboards_dir / "Sales.yaml").read_text() == "old"
+
+    @patch(PATCH_SPINNER)
+    @patch(PATCH_CLIENT)
+    @patch(PATCH_CTX)
+    def test_pull_escapes_jinja_by_default(
+        self, mock_ctx_cls, mock_client_cls, mock_spinner, tmp_path
+    ):
+        payload = 'dashboard_title: "{{ 7*7 }}"\nmeta:\n  "{{ koo }}": v\n'
+        self._setup_pull_mocks(
+            mock_ctx_cls,
+            mock_client_cls,
+            mock_spinner,
+            tmp_path,
+            zip_files={"root/dashboards/Evil.yaml": payload},
+        )
+        result = runner.invoke(app, ["pull"])
+        assert result.exit_code == 0
+        written = (tmp_path / "assets" / "dashboards" / "Evil.yaml").read_text()
+        assert "{{" not in written
+        assert "__JINJA2_OPEN__" in written
+
+    @patch(PATCH_SPINNER)
+    @patch(PATCH_CLIENT)
+    @patch(PATCH_CTX)
+    def test_pull_disable_jinja_escaping_keeps_raw(
+        self, mock_ctx_cls, mock_client_cls, mock_spinner, tmp_path
+    ):
+        payload = 'dashboard_title: "{{ 7*7 }}"\n'
+        self._setup_pull_mocks(
+            mock_ctx_cls,
+            mock_client_cls,
+            mock_spinner,
+            tmp_path,
+            zip_files={"root/dashboards/Evil.yaml": payload},
+        )
+        result = runner.invoke(app, ["pull", "--disable-jinja-escaping"])
+        assert result.exit_code == 0
+        written = (tmp_path / "assets" / "dashboards" / "Evil.yaml").read_text()
+        assert "{{ 7*7 }}" in written

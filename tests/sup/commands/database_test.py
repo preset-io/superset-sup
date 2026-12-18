@@ -618,3 +618,17 @@ class TestEscapeJinja:
         assert "__JINJA2_OPEN__" in result["a"]["b"]
         assert "__JINJA2_OPEN__" in result["a"]["c"][1]
         assert result["a"]["c"][0] == 1
+
+    def test_escapes_dict_keys(self):
+        # Regression: keys were not escaped, so a {{ }} payload placed in a
+        # dict key (e.g. chart params / position_json) survived escaping.
+        from sup.lib import _traverse_escape
+
+        data = {"{{ payload }}": "safe", "nested": {"{{ k }}": "v"}}
+        result = _traverse_escape(data)
+        assert "{{" not in str(result)
+        assert "{{ payload }}" not in result
+        assert any("__JINJA2_OPEN__" in key for key in result)
+        # the payload key under "nested" is escaped; plain keys are untouched
+        assert any("__JINJA2_OPEN__" in key for key in result["nested"])
+        assert all("{{" not in key for key in result["nested"])

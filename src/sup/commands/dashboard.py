@@ -337,6 +337,13 @@ def pull_dashboards(
             help="Pull dashboards only, without related charts, datasets, and databases",
         ),
     ] = False,
+    disable_jinja_escaping: Annotated[
+        bool,
+        typer.Option(
+            "--disable-jinja-escaping",
+            help="Export raw YAML without escaping {{ }} templates",
+        ),
+    ] = False,
     porcelain: Annotated[
         bool,
         typer.Option("--porcelain", help="Machine-readable output (no decorations)"),
@@ -359,7 +366,7 @@ def pull_dashboards(
 
     from sup.clients.superset import SupSupersetClient
     from sup.config.settings import SupContext
-    from sup.lib import remove_root, safe_extract_path
+    from sup.lib import escape_jinja, remove_root, safe_extract_path
     from sup.output.spinners import data_spinner
 
     # Resolve assets folder using config default
@@ -469,6 +476,12 @@ def pull_dashboards(
             # Create directory if needed
             if not target.parent.exists():
                 target.parent.mkdir(parents=True, exist_ok=True)
+
+            # Escape Jinja templates so workspace-sourced content is not
+            # rendered as code on a later push (consistent with chart and
+            # database pull).
+            if not disable_jinja_escaping:
+                file_contents = escape_jinja(file_contents)
 
             # Write file
             with open(target, "w", encoding="utf-8") as output:

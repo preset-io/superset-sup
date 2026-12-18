@@ -61,14 +61,28 @@ def escape_jinja(content: str) -> str:
     return content
 
 
+def _escape_jinja_markers(value: str) -> str:
+    """Replace {{ and }} in a single string with safe markers."""
+    value = re.sub(JINJA2_OPEN_PATTERN, JINJA2_OPEN_MARKER, value)
+    value = re.sub(JINJA2_CLOSE_PATTERN, JINJA2_CLOSE_MARKER, value)
+    return value
+
+
 def _traverse_escape(value):
-    """Recursively escape Jinja2 markers in data structures."""
+    """Recursively escape Jinja2 markers in data structures.
+
+    Dictionary keys are escaped as well as values: Superset preserves
+    arbitrary object keys in fields like chart ``params`` and
+    ``position_json``, so a {{ }} payload placed in a key would otherwise
+    survive escaping and be rendered on a later push.
+    """
     if isinstance(value, dict):
-        return {k: _traverse_escape(v) for k, v in value.items()}
+        return {
+            (_escape_jinja_markers(k) if isinstance(k, str) else k): _traverse_escape(v)
+            for k, v in value.items()
+        }
     elif isinstance(value, list):
         return [_traverse_escape(item) for item in value]
     elif isinstance(value, str):
-        value = re.sub(JINJA2_OPEN_PATTERN, JINJA2_OPEN_MARKER, value)
-        value = re.sub(JINJA2_CLOSE_PATTERN, JINJA2_CLOSE_MARKER, value)
-        return value
+        return _escape_jinja_markers(value)
     return value

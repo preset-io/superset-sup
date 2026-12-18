@@ -138,3 +138,34 @@ def test_resolve_and_set_workspace_offline_fallback(temp_state):
     reloaded = SupProjectState.load_from_file()
     assert reloaded.current_workspace_id == 2
     assert reloaded.current_workspace_hostname is None
+
+
+def test_global_config_file_is_owner_only(tmp_path, monkeypatch):
+    # The global config can hold preset_api_token / preset_api_secret, so the
+    # file must not be world-readable (regression: it was created with the
+    # default umask, typically 0644).
+    import os
+    import stat
+
+    from sup.config.settings import SupGlobalConfig
+
+    for name in ("SUP_PRESET_API_TOKEN", "SUP_PRESET_API_SECRET"):
+        monkeypatch.delenv(name, raising=False)
+
+    config_dir = tmp_path / ".sup"
+    config_file = config_dir / "config.yml"
+    monkeypatch.setattr(
+        "sup.config.settings.get_global_config_file",
+        lambda: config_file,
+    )
+
+    cfg = SupGlobalConfig()
+    cfg.preset_api_token = "tok"  # noqa: S105
+    cfg.preset_api_secret = "sec"  # noqa: S105
+    cfg.save_to_file()
+
+    assert config_file.exists()
+    file_mode = stat.S_IMODE(os.stat(config_file).st_mode)
+    assert file_mode == 0o600, oct(file_mode)
+    dir_mode = stat.S_IMODE(os.stat(config_dir).st_mode)
+    assert dir_mode == 0o700, oct(dir_mode)

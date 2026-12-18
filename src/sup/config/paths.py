@@ -30,8 +30,14 @@ def get_project_state_file() -> Path:
 
 
 def ensure_config_dir(config_dir: Path) -> None:
-    """Ensure configuration directory exists."""
+    """Ensure the configuration directory exists with owner-only permissions."""
     config_dir.mkdir(parents=True, exist_ok=True)
+    # Config directories can hold API tokens and secrets, so keep them private
+    # to the owning user (0700) regardless of the process umask.
+    try:
+        config_dir.chmod(0o700)
+    except OSError:
+        pass
 
 
 def find_project_root() -> Optional[Path]:

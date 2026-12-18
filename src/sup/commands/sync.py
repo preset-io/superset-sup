@@ -856,8 +856,10 @@ def sync_native(
             )
             raise typer.Exit(1)
 
-        # Resolve asset type enum if specified
-        resource_type = None
+        # Resolve asset type enum if specified. Default to the full-bundle
+        # ASSET import: ctx.invoke() below bypasses native()'s --asset-type
+        # option callback, so the default must be set explicitly here.
+        resource_type = ResourceType.ASSET
         if asset_type:
             type_map = {
                 "database": ResourceType.DATABASE,
@@ -865,14 +867,15 @@ def sync_native(
                 "chart": ResourceType.CHART,
                 "dashboard": ResourceType.DASHBOARD,
             }
-            resource_type = type_map.get(asset_type.lower())
-            if resource_type is None:
+            selected_type = type_map.get(asset_type.lower())
+            if selected_type is None:
                 console.print(
                     f"{EMOJIS['error']} Invalid asset type: {asset_type}. "
                     "Use: database, dataset, chart, dashboard",
                     style=RICH_STYLES["error"],
                 )
                 raise typer.Exit(1)
+            resource_type = selected_type
 
         ctx = SupContext()
 
